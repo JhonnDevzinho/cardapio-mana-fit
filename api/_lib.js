@@ -54,8 +54,17 @@ async function mp(path, opt = {}) {
 }
 
 // URL base do site
-const base = (req) =>
-  process.env.SITE_URL || 'https://' + req.headers.host;
+const base = () => {
+  const configured = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : '');
+  if (!configured) throw Object.assign(new Error('Configure SITE_URL ou VERCEL_URL'), { status: 503 });
+  let url;
+  try { url = new URL(configured); }
+  catch (_) { throw Object.assign(new Error('SITE_URL inválida'), { status: 503 }); }
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw Object.assign(new Error('SITE_URL inválida'), { status: 503 });
+  }
+  return url.origin;
+};
 
 // Busca os dados de um pedido no Firebase
 async function clientUid(req) {
