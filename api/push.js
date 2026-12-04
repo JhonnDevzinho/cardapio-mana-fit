@@ -55,6 +55,7 @@ module.exports = async (req, res) => {
       const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       if (!token) return res.status(401).json({ error: 'Autenticação necessária' });
       const decoded = await admin.auth().verifyIdToken(token);
+      if (decoded.email_verified !== true) return res.status(403).json({ error: 'Verifique o e-mail do lojista' });
       const merchantEmail = String(process.env.MERCHANT_EMAIL || '').trim().toLowerCase();
       if (!merchantEmail || String(decoded.email || '').toLowerCase() !== merchantEmail) {
         return res.status(403).json({ error: 'Acesso restrito ao lojista' });
