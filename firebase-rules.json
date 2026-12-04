@@ -47,7 +47,7 @@
           ".validate": "newData.isString() && newData.val().length <= 40"
         },
         "items": {
-          ".validate": "newData.hasChildren() && newData.numChildren() <= 50",
+          ".validate": "newData.hasChildren()",
           "$itemId": {
             ".validate": "newData.hasChildren(['pid','q','name'])",
             "pid": {
@@ -69,13 +69,13 @@
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
             },
             "sel": {
-              ".validate": "newData.numChildren() <= 100"
+              ".validate": "newData.hasChildren() || !newData.exists()"
             },
             "groupSel": {
-              ".validate": "newData.numChildren() <= 50"
+              ".validate": "newData.hasChildren() || !newData.exists()"
             },
             "opts": {
-              ".validate": "newData.numChildren() <= 100"
+              ".validate": "newData.hasChildren() || !newData.exists()"
             },
             "$other": {
               ".validate": false
