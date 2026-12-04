@@ -38,6 +38,12 @@ module.exports = async (req, res) => {
 
     let payload, recipients = [];
     if (event === 'new-order') {
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      if (!token) return res.status(401).json({ error: 'Autenticação necessária' });
+      let decoded;
+      try { decoded = await admin.auth().verifyIdToken(token); }
+      catch (_) { return res.status(401).json({ error: 'Sessão inválida ou expirada' }); }
+      if (decoded.uid !== order.ownerUid) return res.status(403).json({ error: 'Acesso restrito a este pedido' });
       if (order.st !== 0 || Date.now() - Number(order.at || 0) > 5 * 60 * 1000) return res.status(400).json({ error: 'Pedido fora da janela de notificação' });
       const claimId = crypto.randomUUID();
       const claim = await database.ref(`push/events/new-order/${orderId}`).transaction(value => value || { claimId, at: Date.now() });
@@ -49,6 +55,7 @@ module.exports = async (req, res) => {
       const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       if (!token) return res.status(401).json({ error: 'Autenticação necessária' });
       const decoded = await admin.auth().verifyIdToken(token);
+      if (decoded.email_verified !== true) return res.status(403).json({ error: 'Verifique o e-mail do lojista' });
       const merchantEmail = String(process.env.MERCHANT_EMAIL || '').trim().toLowerCase();
       if (!merchantEmail || String(decoded.email || '').toLowerCase() !== merchantEmail) {
         return res.status(403).json({ error: 'Acesso restrito ao lojista' });
