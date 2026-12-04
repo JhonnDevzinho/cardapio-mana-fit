@@ -13,8 +13,17 @@ module.exports = async (req, res) => {
     }
     const b = req.body || {};
     if (!b.token || !b.payment_method_id) throw bad('Dados do cartão ausentes');
-    const { order, products } = await loadOrder(b.orderId);
-    if (order.paid) return res.json({ status: 'approved' });
+    const { order, products } = await loadOrder(b.orderId, req);
+    if (!['credito', 'debito'].includes(order.pay)) throw bad('Este pedido não foi criado para pagamento com cartão');
+    if (order.paid && order.mpid) {
+      const existing = await mp('/v1/payments/' + encodeURIComponent(order.mpid));
+      if (existing.external_reference === b.orderId && existing.status === 'approved') {
+        return res.json({ status: 'approved' });
+      }
+      if (existing.external_reference === b.orderId && ['pending', 'in_process'].includes(existing.status)) {
+        return res.json({ status: existing.status, detail: existing.status_detail });
+      }
+    }
     const total = amount(order, products);
     const installments = order.pay === 'debito' ? 1 : Math.max(1, Math.min(3, parseInt(b.installments) || 1));
     const p = await mp('/v1/payments', {
