@@ -1,5 +1,40 @@
 const admin = require('firebase-admin');
-const { db, fail } = require('./_lib');
+const { db, fail, amount } = require('./_lib');
+
+function merchantOrder(id, order, products) {
+  try {
+    const total = amount(order, products);
+    const list = Array.isArray(products) ? products : Object.values(products || {});
+    const by = {};
+    for (const product of list) {
+      if (product && product.id) by[product.id] = product;
+    }
+    const sourceItems = Array.isArray(order.items) ? order.items : Object.values(order.items || {});
+    const items = sourceItems.map(item => {
+      const product = by[item.pid];
+      let opts = [];
+      if (Array.isArray(product.optionGroups) && product.optionGroups.length) {
+        const selected = item.groupSel || {};
+        opts = Object.keys(selected).map(key => {
+          const group = product.optionGroups[Number(key)];
+          const option = group && group.options && group.options[Number(selected[key])];
+          return group && option ? group.name + ': ' + option.n : null;
+        }).filter(Boolean);
+      } else if (product.opts) {
+        const selected = item.sel || {};
+        opts = Object.keys(selected).flatMap(key => {
+          const count = Number(selected[key]);
+          const option = product.opts[key];
+          return option && Number.isInteger(count) && count > 0 ? [count + 'x ' + option.n] : [];
+        });
+      }
+      return { ...item, name: product.name, em: product.em || item.em, opts };
+    });
+    return { ...order, id, total, items };
+  } catch (_) {
+    return { ...order, id, total: 0, items: [], invalidOrder: true };
+  }
+}
 
 async function verifyMerchant(req) {
   db(); // Inicializa o Firebase Admin antes da validação do token.
@@ -22,8 +57,14 @@ module.exports = async (req, res) => {
     const database = db();
 
     if (action === 'orders') {
-      const snapshot = await database.ref('orders').orderByChild('at').limitToLast(60).once('value');
-      const orders = Object.values(snapshot.val() || {}).sort((a, b) => b.at - a.at);
+      const [snapshot, productsSnapshot] = await Promise.all([
+        database.ref('orders').orderByChild('at').limitToLast(60).once('value'),
+        database.ref('config/products').once('value'),
+      ]);
+      const products = productsSnapshot.val() || [];
+      const orders = Object.entries(snapshot.val() || {})
+        .map(([id, order]) => merchantOrder(id, order, products))
+        .sort((a, b) => b.at - a.at);
       return res.status(200).json({ orders });
     }
 
@@ -43,18 +84,28 @@ module.exports = async (req, res) => {
     const order = snapshot.val();
     if (!order) return res.status(404).json({ error: 'Pedido não encontrado' });
 
+    let total;
+    if (action === 'status' || action === 'paid') {
+      try {
+        const products = (await database.ref('config/products').once('value')).val() || [];
+        total = amount(order, products);
+      } catch (_) {
+        return res.status(400).json({ error: 'Pedido inválido' });
+      }
+    }
+
     if (action === 'status') {
       const next = Number(st);
       const max = 3;
       if (!Number.isInteger(next) || next !== Number(order.st) + 1 || next > max) {
         return res.status(400).json({ error: 'Atualização de status inválida' });
       }
-      await ref.update({ st: next });
+      await ref.update({ st: next, total });
       return res.status(200).json({ ok: true, st: next });
     }
 
     if (action === 'paid') {
-      await ref.update({ paid: 1, paidAt: Date.now() });
+      await ref.update({ paid: 1, paidAt: Date.now(), total });
       return res.status(200).json({ ok: true });
     }
 
