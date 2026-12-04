@@ -7,7 +7,19 @@ module.exports = async (req, res) => {
     if (!['client', 'merchant'].includes(role) || (role === 'merchant' && !/^[a-f0-9]{32}$/.test(String(deviceId || '')))) {
       return res.status(400).json({ error: 'Dispositivo inválido' });
     }
-    if (!subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth || !String(subscription.endpoint).startsWith('https://')) {
+    function isAllowedPushEndpoint(value) {
+  let url;
+  try { url = new URL(String(value)); } catch (_) { return false; }
+  if (url.protocol !== 'https:' || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase().replace(/\\.$/, '');
+  return host === 'fcm.googleapis.com' ||
+    host === 'fcmregistrations.googleapis.com' ||
+    host === 'updates.push.services.mozilla.com' ||
+    host === 'web.push.apple.com' ||
+    host.endsWith('.notify.windows.com');
+}
+
+if (!subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth || !isAllowedPushEndpoint(subscription.endpoint)) {
       return res.status(400).json({ error: 'Inscrição push inválida' });
     }
     const database = db();
@@ -18,6 +30,7 @@ module.exports = async (req, res) => {
       return res.status(403).json({ error: 'Dispositivo não pertence a esta sessão' });
     }
     if (role === 'merchant') {
+      if (decoded.email_verified !== true) return res.status(403).json({ error: 'Verifique o e-mail do lojista' });
       const merchantEmail = String(process.env.MERCHANT_EMAIL || '').trim().toLowerCase();
       if (!merchantEmail || String(decoded.email || '').toLowerCase() !== merchantEmail) {
         return res.status(403).json({ error: 'Acesso restrito ao lojista' });
