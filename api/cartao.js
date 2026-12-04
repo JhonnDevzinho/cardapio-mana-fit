@@ -5,11 +5,30 @@ const { db, mp, base, bad, loadOrder, amount, fail } = require('./_lib');
 module.exports = async (req, res) => {
   try {
     if (req.method !== 'POST') return res.status(405).end();
+    if (process.env.MP_LIVE_MODE !== 'true') {
+      throw Object.assign(
+        new Error('Cartão do Mercado Pago desativado até a configuração de credenciais de produção.'),
+        { status: 503 }
+      );
+    }
     const b = req.body || {};
     if (!b.token || !b.payment_method_id) throw bad('Dados do cartão ausentes');
-    const { order, products } = await loadOrder(b.orderId);
-    if (order.paid) return res.json({ status: 'approved' });
+    const { order, products } = await loadOrder(b.orderId, req);
+    if (!['credito', 'debito'].includes(order.pay)) throw bad('Este pedido não foi criado para pagamento com cartão');
     const total = amount(order, products);
+    if (order.mpid) {
+      const existing = await mp('/v1/payments/' + encodeURIComponent(order.mpid));
+      if (existing.external_reference !== b.orderId) throw bad('Cobrança inválida');
+      if (existing.status === 'approved') {
+        if (!order.paid) {
+          await db().ref('orders/' + b.orderId).update({ paid: 1, paidAt: Date.now(), total });
+        }
+        return res.json({ status: 'approved' });
+      }
+      if (['pending', 'in_process'].includes(existing.status)) {
+        return res.json({ status: existing.status, detail: existing.status_detail });
+      }
+    }
     const installments = order.pay === 'debito' ? 1 : Math.max(1, Math.min(3, parseInt(b.installments) || 1));
     const p = await mp('/v1/payments', {
       method: 'POST',
