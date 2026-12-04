@@ -1,5 +1,11 @@
 {
   "database": {
     "rules": "firebase-rules.json"
+  },
+  "auth": {
+    "providers": {
+      "anonymous": true,
+      "emailPassword": true
+    }
   }
 }
