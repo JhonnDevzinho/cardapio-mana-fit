@@ -112,83 +112,105 @@ async function loadOrder(id, req) {
 
 // Recalcula o valor do pedido usando os preços salvos no Firebase
 function amount(order, products) {
-  const list = Array.isArray(products)
-    ? products
-    : Object.values(products || {});
-
+  const list = Array.isArray(products) ? products : Object.values(products || {});
   const by = {};
+  for (const product of list) {
+    if (product && product.id) by[product.id] = product;
+  }
 
-  list.forEach((p) => {
-    if (p) by[p.id] = p;
-  });
+  const items = Array.isArray(order.items) ? order.items : Object.values(order.items || {});
+  if (!items.length || items.length > 50) throw bad('Itens inválidos');
+  if (!['entrega', 'retirada'].includes(order.mode)) throw bad('Modo inválido');
 
   let cents = 0;
+  for (const item of items) {
+    if (!item || typeof item !== 'object') throw bad('Item inválido');
+    const product = by[item.pid];
+    if (!product) throw bad('Item inválido');
 
-  const items = Array.isArray(order.items)
-    ? order.items
-    : Object.values(order.items || {});
-
-  if (!items.length) {
-    throw bad('Pedido sem itens');
-  }
-
-  for (const it of items) {
-    const p = by[it.pid];
-
-    if (!p) {
-      throw bad('Item inválido');
+    const quantity = Number(item.q);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+      throw bad('Quantidade inválida');
     }
-
-    const q = Math.max(
-      1,
-      Math.min(99, parseInt(it.q) || 1)
-    );
 
     let unit;
+    if (Array.isArray(product.optionGroups) && product.optionGroups.length) {
+      const selected = item.groupSel || {};
+      if (typeof selected !== 'object' || Array.isArray(selected)) throw bad('Opções inválidas');
+      if (Object.keys(selected).some(key => !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= product.optionGroups.length)) {
+        throw bad('Opções inválidas');
+      }
 
-    if (p.opts && Object.keys(p.opts).length) {
-      const sel = it.sel || {};
-      const singleChoice = p.singleChoice === true;
-      unit = singleChoice ? Math.round(Number(p.price) * 100) : 0;
+      const basePrice = Number(product.price || 0);
+      if (!Number.isFinite(basePrice) || basePrice < 0) throw bad('Preço inválido');
+      unit = Math.round(basePrice * 100);
 
-      if (singleChoice && Object.values(sel).reduce((sum, value) => sum + (parseInt(value) || 0), 0) !== 1) {
+      for (let index = 0; index < product.optionGroups.length; index++) {
+        const group = product.optionGroups[index];
+        const hasChoice = Object.prototype.hasOwnProperty.call(selected, index);
+        if (!hasChoice) {
+          if (group.required) throw bad('Escolha uma opção');
+          continue;
+        }
+
+        const choice = Number(selected[index]);
+        if (!Number.isInteger(choice) || choice < 0 || !Array.isArray(group.options) || choice >= group.options.length) {
+          throw bad('Opção inválida');
+        }
+        const option = group.options[choice];
+        const optionPrice = Number(option && option.p);
+        if (!option || option.so || !Number.isFinite(optionPrice) || optionPrice < 0) {
+          throw bad('Opção indisponível');
+        }
+        unit += Math.round(optionPrice * 100);
+      }
+    } else if (product.opts && Object.keys(product.opts).length) {
+      const selected = item.sel || {};
+      if (typeof selected !== 'object' || Array.isArray(selected)) throw bad('Opções inválidas');
+      const singleChoice = product.singleChoice === true;
+      if (singleChoice) {
+        const basePrice = Number(product.price || 0);
+        if (!Number.isFinite(basePrice) || basePrice < 0) throw bad('Preço inválido');
+        unit = Math.round(basePrice * 100);
+      } else {
+        unit = 0;
+      }
+
+      let selectedCount = 0;
+      for (const key of Object.keys(selected)) {
+        const count = Number(selected[key]);
+        if (!Number.isInteger(count) || count < 0 || (singleChoice && count > 1)) {
+          throw bad('Opção inválida');
+        }
+        if (!count) continue;
+
+        const option = product.opts[key];
+        const optionPrice = Number(option && option.p);
+        if (!option || option.so || !Number.isFinite(optionPrice) || optionPrice < 0) {
+          throw bad('Opção inválida');
+        }
+        selectedCount += count;
+        unit += Math.round(optionPrice * 100) * count;
+      }
+
+      if (singleChoice ? selectedCount !== 1 : selectedCount < 1) {
         throw bad('Escolha uma opção');
       }
-
-      for (const k of Object.keys(sel)) {
-        const n = parseInt(sel[k]) || 0;
-
-        if (n < 0 || (singleChoice && n > 1)) {
-          throw bad('Opção inválida');
-        }
-
-        if (!n) continue;
-
-        const op = p.opts[k];
-
-        if (!op) {
-          throw bad('Opção inválida');
-        }
-
-        unit += Math.round(Number(op.p) * 100) * n;
-      }
-
-      if (!unit) {
-        throw bad('Item sem opção escolhida');
-      }
     } else {
-      unit = Math.round(Number(p.price) * 100);
+      const price = Number(product.price);
+      if (!Number.isFinite(price) || price < 0) throw bad('Preço inválido');
+      unit = Math.round(price * 100);
     }
 
-    cents += unit * q;
+    cents += unit * quantity;
+    if (!Number.isSafeInteger(cents)) throw bad('Valor inválido');
   }
 
-  const fee = order.mode === 'retirada' ? 0 : FEE;
-
+  const fee = order.mode === 'retirada' ? 0 : Number(FEE);
+  if (!Number.isFinite(fee) || fee < 0) throw bad('Taxa inválida');
   return (cents + Math.round(fee * 100)) / 100;
 }
 
-// Tratamento de erros das funções
 function fail(res, e) {
   console.error(
     e && (e.body || e.stack || e.message)
