@@ -58,12 +58,26 @@ const base = (req) =>
   process.env.SITE_URL || 'https://' + req.headers.host;
 
 // Busca os dados de um pedido no Firebase
-async function loadOrder(id) {
+async function clientUid(req) {
+  const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
+  if (!match) throw Object.assign(new Error('Autenticação necessária'), { status: 401 });
+
+  try {
+    const decoded = await admin.auth().verifyIdToken(match[1]);
+    return decoded.uid;
+  } catch (_) {
+    throw Object.assign(new Error('Sessão inválida ou expirada'), { status: 401 });
+  }
+}
+
+// Busca o pedido somente para o cliente autenticado que o criou.
+async function loadOrder(id, req) {
   if (!/^[a-z0-9]{10}$/.test(String(id))) {
     throw bad('Pedido inválido');
   }
 
   const d = db();
+  const uid = await clientUid(req);
 
   const [o, m] = await Promise.all([
     d.ref('orders/' + id).once('value'),
@@ -73,6 +87,9 @@ async function loadOrder(id) {
   const order = o.val();
 
   if (!order) throw bad('Pedido não encontrado');
+  if (order.ownerUid !== uid) {
+    throw Object.assign(new Error('Acesso restrito a este pedido'), { status: 403 });
+  }
 
   if (order.cancelled) {
     throw bad('Pedido cancelado');
@@ -178,6 +195,7 @@ module.exports = {
   base,
   bad,
   loadOrder,
+  clientUid,
   amount,
   fail,
 };
