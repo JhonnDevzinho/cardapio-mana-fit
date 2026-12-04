@@ -15,6 +15,7 @@ module.exports = async (req, res) => {
     if (!b.token || !b.payment_method_id) throw bad('Dados do cartão ausentes');
     const { order, products } = await loadOrder(b.orderId, req);
     if (!['credito', 'debito'].includes(order.pay)) throw bad('Este pedido não foi criado para pagamento com cartão');
+    if (order.paid) return res.json({ status: 'approved' });
     const total = amount(order, products);
     if (order.mpid) {
       const existing = await mp('/v1/payments/' + encodeURIComponent(order.mpid));
