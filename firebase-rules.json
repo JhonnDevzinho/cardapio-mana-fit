@@ -11,13 +11,94 @@
       "$id": {
         ".read": "auth != null && auth.uid === data.child('ownerUid').val()",
         ".write": "!data.exists() && auth != null && auth.uid === newData.child('ownerUid').val() && newData.child('st').val() === 0",
-        ".validate": "data.exists() || (newData.hasChildren(['at','items','total','st','pay','ownerUid','paid']) && auth != null && auth.uid === newData.child('ownerUid').val() && newData.child('st').val() === 0 && newData.child('paid').val() === 0 && !newData.hasChild('paidAt') && !newData.hasChild('mpid') && !newData.hasChild('pixAt') && !newData.hasChild('pixN') && !newData.hasChild('cancelled') && !newData.hasChild('cancelledAt') && !newData.hasChild('late') && !newData.hasChild('paidAfterCancel'))",
+        ".validate": "data.exists() || (newData.hasChildren(['id','uid','ownerUid','at','name','addr','mode','items','total','st','pay','paid']) && auth != null && auth.uid === newData.child('ownerUid').val() && auth.uid === newData.child('uid').val() && newData.child('id').val() === $id && newData.child('st').val() === 0 && newData.child('paid').val() === 0 && !newData.hasChild('paidAt') && !newData.hasChild('mpid') && !newData.hasChild('pixAt') && !newData.hasChild('pixN') && !newData.hasChild('cancelled') && !newData.hasChild('cancelledAt') && !newData.hasChild('late') && !newData.hasChild('paidAfterCancel'))",
         "plink": {
           ".validate": "newData.isString() && newData.val().matches(/^https:\\/\\/.+/)"
         },
         "st": {
           ".write": "auth != null && auth.uid === data.parent().child('ownerUid').val() && data.parent().child('mode').val() === 'entrega' && data.val() === 2 && newData.val() === 3",
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3"
+        },
+        "id": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{10}$/) && newData.val() === $id"
+        },
+        "uid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "ownerUid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "at": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+        },
+        "addr": {
+          ".validate": "newData.isString() && newData.val().length <= 500"
+        },
+        "mode": {
+          ".validate": "newData.val() === 'entrega' || newData.val() === 'retirada'"
+        },
+        "zone": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "eta": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "items": {
+          ".validate": "newData.hasChildren() && newData.numChildren() <= 50",
+          "$itemId": {
+            ".validate": "newData.hasChildren(['pid','q','name'])",
+            "pid": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+            },
+            "q": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 99"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 120"
+            },
+            "obs": {
+              ".validate": "newData.isString() && newData.val().length <= 500"
+            },
+            "em": {
+              ".validate": "newData.isString() && newData.val().length <= 16"
+            },
+            "total": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+            },
+            "sel": {
+              ".validate": "newData.numChildren() <= 100"
+            },
+            "groupSel": {
+              ".validate": "newData.numChildren() <= 50"
+            },
+            "opts": {
+              ".validate": "newData.numChildren() <= 100"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "total": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+        },
+        "pay": {
+          ".validate": "newData.val() === 'pix' || newData.val() === 'credito' || newData.val() === 'debito'"
+        },
+        "paid": {
+          ".validate": "newData.isNumber() && newData.val() === 0"
+        },
+        "pix": {
+          ".validate": "newData.isString() && newData.val().length <= 2000"
+        },
+        "pixExp": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
