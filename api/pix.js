@@ -10,9 +10,21 @@ const exp30 = () => new Date(Date.now() + 30 * 60 * 1000 - 3 * 3600 * 1000).toIS
 module.exports = async (req, res) => {
   try {
     if (req.method !== 'POST') return res.status(405).end();
+    if (process.env.MP_LIVE_MODE !== 'true') {
+      throw Object.assign(
+        new Error('Pix do Mercado Pago desativado até a configuração de credenciais de produção.'),
+        { status: 503 }
+      );
+    }
     const { orderId, renew, action } = req.body || {};
-    const { order, products } = await loadOrder(orderId);
-    if (order.paid) return res.json({ paid: true });
+    const { order, products } = await loadOrder(orderId, req);
+    if (order.pay !== 'pix') throw bad('Este pedido não foi criado para pagamento via Pix');
+    if (order.paid && order.mpid) {
+      const existing = await mp('/v1/payments/' + encodeURIComponent(order.mpid));
+      if (existing.external_reference === orderId && existing.status === 'approved') {
+        return res.json({ paid: true });
+      }
+    }
     const ref = db().ref('orders/' + orderId);
 
     // mesma chamada repetida dentro do prazo: devolve o mesmo código
@@ -23,7 +35,8 @@ module.exports = async (req, res) => {
 
     // invalida o código anterior (se já foi pago nesse meio tempo, só confirma)
     if (order.mpid) {
-      const old = await mp('/v1/payments/' + order.mpid);
+      const old = await mp('/v1/payments/' + encodeURIComponent(order.mpid));
+      if (old.external_reference !== orderId) throw bad('Cobrança inválida');
       if (old.status === 'approved') {
         await ref.update({ paid: 1, paidAt: Date.now() });
         return res.json({ paid: true });
