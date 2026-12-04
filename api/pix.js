@@ -17,8 +17,14 @@ module.exports = async (req, res) => {
       );
     }
     const { orderId, renew, action } = req.body || {};
-    const { order, products } = await loadOrder(orderId);
-    if (order.paid) return res.json({ paid: true });
+    const { order, products } = await loadOrder(orderId, req);
+    if (order.pay !== 'pix') throw bad('Este pedido não foi criado para pagamento via Pix');
+    if (order.paid && order.mpid) {
+      const existing = await mp('/v1/payments/' + encodeURIComponent(order.mpid));
+      if (existing.external_reference === orderId && existing.status === 'approved') {
+        return res.json({ paid: true });
+      }
+    }
     const ref = db().ref('orders/' + orderId);
 
     // mesma chamada repetida dentro do prazo: devolve o mesmo código
@@ -29,7 +35,8 @@ module.exports = async (req, res) => {
 
     // invalida o código anterior (se já foi pago nesse meio tempo, só confirma)
     if (order.mpid) {
-      const old = await mp('/v1/payments/' + order.mpid);
+      const old = await mp('/v1/payments/' + encodeURIComponent(order.mpid));
+      if (old.external_reference !== orderId) throw bad('Cobrança inválida');
       if (old.status === 'approved') {
         await ref.update({ paid: 1, paidAt: Date.now() });
         return res.json({ paid: true });
