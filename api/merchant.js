@@ -6,6 +6,7 @@ async function verifyMerchant(req) {
   const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token) throw Object.assign(new Error('Autenticação necessária'), { status: 401 });
   const decoded = await admin.auth().verifyIdToken(token);
+  if (decoded.email_verified !== true) throw Object.assign(new Error('Verifique o e-mail do lojista'), { status: 403 });
   const allowed = String(process.env.MERCHANT_EMAIL || '').trim().toLowerCase();
   if (!allowed) throw Object.assign(new Error('Configure MERCHANT_EMAIL na Vercel'), { status: 503 });
   if (!decoded.email || decoded.email.toLowerCase() !== allowed) {
