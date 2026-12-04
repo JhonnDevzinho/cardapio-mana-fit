@@ -138,14 +138,18 @@ function amount(order, products) {
     let unit;
 
     if (p.opts && Object.keys(p.opts).length) {
-      unit = 0;
-
       const sel = it.sel || {};
+      const singleChoice = p.singleChoice === true;
+      unit = singleChoice ? Math.round(Number(p.price) * 100) : 0;
+
+      if (singleChoice && Object.values(sel).reduce((sum, value) => sum + (parseInt(value) || 0), 0) !== 1) {
+        throw bad('Escolha uma opção');
+      }
 
       for (const k of Object.keys(sel)) {
         const n = parseInt(sel[k]) || 0;
 
-        if (n < 0) {
+        if (n < 0 || (singleChoice && n > 1)) {
           throw bad('Opção inválida');
         }
 
