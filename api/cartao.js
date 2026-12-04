@@ -15,12 +15,16 @@ module.exports = async (req, res) => {
     if (!b.token || !b.payment_method_id) throw bad('Dados do cartão ausentes');
     const { order, products } = await loadOrder(b.orderId, req);
     if (!['credito', 'debito'].includes(order.pay)) throw bad('Este pedido não foi criado para pagamento com cartão');
-    if (order.paid && order.mpid) {
+    if (order.mpid) {
       const existing = await mp('/v1/payments/' + encodeURIComponent(order.mpid));
-      if (existing.external_reference === b.orderId && existing.status === 'approved') {
+      if (existing.external_reference !== b.orderId) throw bad('Cobrança inválida');
+      if (existing.status === 'approved') {
+        if (!order.paid) {
+          await db().ref('orders/' + b.orderId).update({ paid: 1, paidAt: Date.now(), total });
+        }
         return res.json({ status: 'approved' });
       }
-      if (existing.external_reference === b.orderId && ['pending', 'in_process'].includes(existing.status)) {
+      if (['pending', 'in_process'].includes(existing.status)) {
         return res.json({ status: existing.status, detail: existing.status_detail });
       }
     }
