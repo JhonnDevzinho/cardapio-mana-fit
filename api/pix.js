@@ -19,6 +19,7 @@ module.exports = async (req, res) => {
     const { orderId, renew, action } = req.body || {};
     const { order, products } = await loadOrder(orderId, req);
     if (order.pay !== 'pix') throw bad('Este pedido não foi criado para pagamento via Pix');
+    if (order.paid) return res.json({ paid: true });
     if (order.paid && order.mpid) {
       const existing = await mp('/v1/payments/' + encodeURIComponent(order.mpid));
       if (existing.external_reference === orderId && existing.status === 'approved') {
