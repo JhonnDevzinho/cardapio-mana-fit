@@ -34,5 +34,5 @@ const LOJA_ENDERECO='Rua Dr. Pedro Amorim';              // endereço da loja, m
 const DEMO_CARTAO=false;
 
 /* ===== Horário de funcionamento ===== */
-const HORARIO={abre:'08:00',fecha:'18:00'}; // fora desse horário o site mostra "Fechado" e não aceita pedidos
+const HORARIO={abre:'08:00',fecha:'19:00',sabado:{abre:'08:30',fecha:'12:30'}}; // sábado usa horário próprio; domingo fechado
 const FUSO='America/Fortaleza';
